@@ -264,12 +264,37 @@ function jsonpGet(url){
   });
 }
 
+async function viaFetch(url){
+  const sep=url.indexOf("?")>=0?"&":"?";
+  const ctl = (typeof AbortController!=="undefined") ? new AbortController() : null;
+  const timer = setTimeout(()=>{ if(ctl) ctl.abort(); }, 20000);
+  try{
+    const res = await fetch(url+sep+"t="+Date.now(), { method:"GET", cache:"no-store", redirect:"follow", signal: ctl?ctl.signal:undefined });
+    const txt = await res.text();
+    if(!res.ok) throw new Error("응답 "+res.status);
+    try{ return JSON.parse(txt); }
+    catch(e){ throw new Error("답 앞부분: "+txt.slice(0,40)); }
+  } finally { clearTimeout(timer); }
+}
+
 async function fetchData(){
   if(!shared()){
     try{ return JSON.parse(localStorage.getItem(LS_KEY)) || { sessions:{}, archived:{} }; }
     catch(e){ return { sessions:{}, archived:{} }; }
   }
-  const r = await jsonpGet(CONFIG.API_URL);
+  // 안드로이드 카카오톡 안 브라우저는 script 태그로 시트 답을 받는 것(JSONP)을 막는다(2026-12-26 교회 게시판에서 확인).
+  // → script 가 실패하면 같은 주소를 fetch 로 다시 읽는다(시트 답에 Access-Control-Allow-Origin: * 가 있음).
+  //   한 번 fetch 로 성공한 창은 그 뒤로 처음부터 fetch 를 쓴다.
+  let r;
+  if(window.__jsonpBad){ r = await viaFetch(CONFIG.API_URL); }
+  else {
+    try{ r = await jsonpGet(CONFIG.API_URL); }
+    catch(e1){
+      try{ r = await viaFetch(CONFIG.API_URL); window.__jsonpBad = true; }
+      catch(e2){ throw new Error((e1&&e1.message||e1)+" / "+(e2&&e2.message||e2)); }
+    }
+  }
+  if(!r || typeof r!=="object") r={};
   if(!r.sessions) r.sessions={};
   if(!r.archived) r.archived={};
   return r;
@@ -392,7 +417,8 @@ async function sync(){
     render();
     setStatus(shared() ? "모두와 공유 중 · 동기화 완료" : "이 기기에만 저장됨 (공유 설정 안 됨)");
   }catch(e){
-    setStatus("동기화 실패 — 잠시 후 다시 시도하세요");
+    setStatus("동기화 실패 — 잠시 후 다시 시도하세요"
+      + `<br><small style="opacity:.7">(${esc(String(e&&e.message||e)).slice(0,120)})</small>`);
   }
 }
 
