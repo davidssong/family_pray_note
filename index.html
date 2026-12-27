@@ -61,6 +61,31 @@
   .cell .share{display:block;margin-top:4px;font-size:12px;color:var(--soft);line-height:1.5;}
   .cell .empty{color:#c2b594;font-size:13px;}
 
+  /* 얼굴 사진(2026-12-27 · 영아부 게시판 교사 사진 v2.36 과 같은 방식) — 이름 앞 작은 동그라미 · 없으면 이름 글자 */
+  .cell .who{display:flex;align-items:center;gap:7px;min-width:76px;}
+  .ava{flex:none;position:relative;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;overflow:hidden;
+    font-size:11.5px;font-weight:700;letter-spacing:-.04em;line-height:1;}
+  .ava img{display:block;width:100%;height:100%;object-fit:cover;user-select:none;}
+  .ava::after{content:"";position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(80,60,25,.18);pointer-events:none;}
+  .mhead{display:flex;align-items:center;gap:14px;}
+  .mhead .face .ava{width:58px;height:58px;font-size:17px;background:rgba(255,255,255,.2);color:#fff;}
+  .mhead .face .ava::after{box-shadow:inset 0 0 0 2px rgba(255,255,255,.55);}
+  .mhead .txt{min-width:0;}
+  .picbtn{margin-top:7px;border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.14);color:#fff;border-radius:999px;
+    padding:4px 11px;font-family:var(--body);font-size:12px;cursor:pointer;}
+  .picstage{position:relative;width:240px;height:240px;margin:6px auto 12px;border-radius:20px;overflow:hidden;background:var(--paper2);cursor:grab;touch-action:none;}
+  .picstage:active{cursor:grabbing;}
+  .picstage canvas{display:block;width:240px;height:240px;}
+  .picstage::after{content:"";position:absolute;inset:0;border-radius:50%;box-shadow:0 0 0 200px rgba(40,30,15,.46),inset 0 0 0 2px #fffdf8;pointer-events:none;}
+  .piczoom{display:flex;align-items:center;gap:12px;margin:0 4px 14px;font-size:12.5px;color:var(--soft);}
+  .piczoom input{flex:1;min-width:0;accent-color:var(--clay);}
+  .picmsg{margin:0 0 12px;font-size:13px;color:#bb5a47;text-align:center;}
+  .picpick{display:flex;justify-content:center;margin:0 0 16px;}
+  .picpick label{border:1px solid var(--line);background:#fffdf8;border-radius:999px;padding:9px 18px;font-size:13.5px;color:var(--ink);cursor:pointer;}
+  .picpick label.pri{border:none;color:#fff;font-weight:700;background:linear-gradient(135deg,#a8543a,#8c3f2c);}
+  [hidden]{display:none!important;}
+  .picwipe{display:block;margin:12px auto 0;border:none;background:transparent;color:#bb5a47;font-family:var(--body);font-size:12.5px;cursor:pointer;}
+
   .footnote{text-align:center;color:var(--soft);font-size:11.5px;line-height:1.6;margin-top:16px;}
 
   .archive-wrap{margin-top:6px;text-align:center;}
@@ -130,8 +155,12 @@
 <div class="back" id="editBack">
   <div class="modal">
     <div class="mhead" id="editHead">
-      <div class="who" id="eWho"></div>
-      <div class="when" id="eWhen"></div>
+      <span class="face" id="eFace"></span>
+      <div class="txt">
+        <div class="who" id="eWho"></div>
+        <div class="when" id="eWhen"></div>
+        <button class="picbtn" id="ePicBtn" type="button">사진 넣기</button>
+      </div>
       <button class="close" id="editClose">×</button>
     </div>
     <div class="mbody">
@@ -148,6 +177,27 @@
         🙏 이 기도가 응답되었어요
       </label>
       <button class="save" id="eSave">저장하기</button>
+    </div>
+  </div>
+</div>
+
+<!-- 사진 넣기 모달 -->
+<div class="back" id="picBack">
+  <div class="modal sm">
+    <div class="mbody">
+      <div class="mtitle" id="picTitle"></div>
+      <p class="mtext">사진을 고른 뒤 끌어서 얼굴을 동그라미에 맞춰요.<br>원본은 저장하지 않고 작게 줄인 사진만 저장해요.</p>
+      <div id="picWork" hidden>
+        <div class="picstage" id="picStage"><canvas id="picCanvas" width="480" height="480"></canvas></div>
+        <label class="piczoom"><span>작게</span><input type="range" id="picZoom" min="0" max="100" aria-label="사진 크기"><span>크게</span></label>
+      </div>
+      <p class="picmsg" id="picMsg" role="alert" hidden></p>
+      <div class="picpick"><label id="picPickLab">사진 고르기<input type="file" id="picFile" accept="image/*" hidden></label></div>
+      <div class="btn-row">
+        <button class="ghost" id="picCancel" type="button">취소</button>
+        <button class="solid" id="picSave" type="button">저장하기</button>
+      </div>
+      <button class="picwipe" id="picWipe" type="button" hidden>사진 지우기</button>
     </div>
   </div>
 </div>
@@ -228,7 +278,7 @@ function toDate(s){ const [y,m,d]=s.split("-").map(Number); return new Date(y,m-
 function fmtDate(s){ const dt=toDate(s); return { md:`${dt.getMonth()+1}월 ${dt.getDate()}일`, wd:WD[dt.getDay()] }; }
 function emptyMembers(){ const m={}; MEMBERS.forEach(x=>m[x.key]={topic:"",share:"",answered:false}); return m; }
 
-let state = { sessions:{}, archived:{} };
+let state = { sessions:{}, archived:{}, photos:{} };
 /* ── 사진에서 옮긴 6/8 기도 내용 (저장소가 비어 있을 때 처음 한 번만 채워짐) ── */
 const SEED = {
   sessions: {
@@ -295,8 +345,11 @@ async function fetchData(){
     }
   }
   if(!r || typeof r!=="object") r={};
+  // 시트 답에 photos 칸이 있을 때만 «사진 넣기»를 보인다(사진 저장 Photo.gs 를 붙이기 전의 서버에 사진을 보내지 않게)
+  window.__photoOK = !!(r.photos && typeof r.photos==="object");
   if(!r.sessions) r.sessions={};
   if(!r.archived) r.archived={};
+  if(!r.photos || typeof r.photos!=="object") r.photos={};
   return r;
 }
 
@@ -338,6 +391,12 @@ function applyLocal(p){
       const a=state.archived[d]; delete a.deletedAt;
       state.sessions[d]=a; delete state.archived[d];
     }
+  } else if(p.photo){
+    // 얼굴 사진: d 가 비어 있으면 지우기
+    if(!state.photos) state.photos={};
+    const x=p.photo;
+    if(x.d) state.photos[x.member]={ d:x.d, date:x.date||todayIso() };
+    else delete state.photos[x.member];
   } else if(p.purgeSession){
     const d=p.purgeSession.date;
     if(state.archived[d]) delete state.archived[d];  // 보관함에서 완전히 제거
@@ -373,7 +432,7 @@ function render(){
         const bg = hasTopic ? `background:linear-gradient(160deg,#fffaf0,${m.color}12)` : `background:#fffdf8`;
         const who = m.key === "family" ? "중보" : m.name;
         return `<button class="cell" data-date="${date}" data-member="${m.key}" style="border-left:4px solid ${m.color};${bg}">
-          <span class="who" style="color:${m.color}">${who}</span>
+          <span class="who" style="color:${m.color}">${faceHtml(m)}${who}</span>
           <span class="col">${inner}</span>
         </button>`;
       }).join("");
@@ -430,6 +489,7 @@ function openEdit(date, memberKey){
   document.getElementById("eWho").textContent=m.name;
   document.getElementById("eWhen").textContent=`${f.md} (${f.wd}) 기도`;
   document.getElementById("editHead").style.background=`linear-gradient(135deg, ${m.color}, #2f2619)`;
+  paintEditFace();
   document.getElementById("eTopic").value=c.topic||"";
   document.getElementById("eShare").value=c.share||"";
   document.getElementById("eAnswered").checked=!!c.answered;
@@ -537,6 +597,137 @@ document.getElementById("delBack").addEventListener("click", e=>{ if(e.target.id
 document.getElementById("purgeCancel").addEventListener("click", closePurge);
 document.getElementById("purgeConfirm").addEventListener("click", confirmPurge);
 document.getElementById("purgeBack").addEventListener("click", e=>{ if(e.target.id==="purgeBack") closePurge(); });
+
+/* ---------- 얼굴 사진 (2026-12-27) ----------
+ * 영아부 게시판 교사 사진(v2.36)과 같은 방식: 사진을 고르고 → 끌어서 얼굴을 동그라미에 맞추고 → 크기 막대 → 저장.
+ * 저장 = 동그라미 안쪽 정사각형만 PIC_PX 크기 JPEG 글자(data:)로 줄여 시트에 { photo:{ member, d, date } } 로 보낸다.
+ * 원본 파일은 저장하지 않는다. 지우기 = d 를 빈 글자로 보낸다. 사진이 없으면 이름 글자를 동그라미 안에 쓴다. */
+const PIC_PX = 160, PIC_MAX = 9000, PIC_STAGE = 240;
+const PIC_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
+function photoOf(key){
+  const p = state.photos && state.photos[key];
+  return (p && PIC_RE.test(String(p.d||""))) ? p.d : "";
+}
+function faceHtml(m){
+  const d = photoOf(m.key);
+  if(d) return `<span class="ava" aria-hidden="true"><img src="${d}" alt="" draggable="false"></span>`;
+  const label = m.key === "family" ? "중보" : m.name;
+  return `<span class="ava" aria-hidden="true" style="background:${m.color}1f;color:${m.color}">${esc(label)}</span>`;
+}
+function paintEditFace(){
+  if(!editTarget) return;
+  const m = memberOf(editTarget.member), d = photoOf(m.key);
+  document.getElementById("eFace").innerHTML = d
+    ? `<span class="ava" aria-hidden="true"><img src="${d}" alt="" draggable="false"></span>`
+    : `<span class="ava" aria-hidden="true">${esc(m.key === "family" ? "중보" : m.name)}</span>`;
+  const pb = document.getElementById("ePicBtn");
+  pb.textContent = d ? "사진 바꾸기" : "사진 넣기";
+  pb.hidden = shared() && !window.__photoOK;
+}
+
+const pic = { key:null, src:null, box:null, at:null, busy:false };
+const picEl = id => document.getElementById(id);
+const clamp = (v,a,b) => Math.min(b, Math.max(a, v));
+function picSay(s){ const el=picEl("picMsg"); el.textContent=s||""; el.hidden=!s; }
+function picShort(){ return Math.min(pic.src.width, pic.src.height); }
+function picCut(c, b){
+  const g=c.getContext("2d"); g.imageSmoothingQuality="high";
+  g.fillStyle="white"; g.fillRect(0,0,c.width,c.height);
+  g.drawImage(pic.src, b.x, b.y, b.s, b.s, 0, 0, c.width, c.height);
+  return c;
+}
+function picDraw(){
+  const b=pic.box;
+  b.s=Math.min(b.s, picShort());
+  b.x=clamp(b.x, 0, pic.src.width-b.s); b.y=clamp(b.y, 0, pic.src.height-b.s);
+  picCut(picEl("picCanvas"), b);
+  picEl("picZoom").value=String(Math.round((1-b.s/picShort())/.8*100));
+}
+function picUse(im){
+  // 큰 사진은 끌 때 버벅이지 않게 긴 변 1600 으로 줄여 쓴다
+  const w=im.naturalWidth, h=im.naturalHeight;
+  if(!w || !h){ picSay("사진을 읽지 못했어요. 다른 사진을 골라 주세요."); return; }
+  const k=Math.min(1, 1600/Math.max(w,h));
+  const c=document.createElement("canvas"); c.width=Math.round(w*k); c.height=Math.round(h*k);
+  const g=c.getContext("2d"); g.fillStyle="white"; g.fillRect(0,0,c.width,c.height); g.drawImage(im,0,0,c.width,c.height);
+  pic.src=c;
+  const s=picShort()*.62;   // 처음 자리 = 가운데보다 조금 위(증명사진·인물 사진의 얼굴 자리)
+  pic.box={ s, x:(c.width-s)/2, y:c.height*(c.height>c.width?.34:.39)-s/2 };
+  picEl("picWork").hidden=false; picSay(""); picPaintPick(); picDraw();
+}
+function picPaintPick(){
+  const lab=picEl("picPickLab");
+  lab.firstChild.nodeValue = pic.src ? "다른 사진 고르기" : "사진 고르기";
+  lab.classList.toggle("pri", !pic.src);
+}
+function openPic(){
+  if(!editTarget || (shared() && !window.__photoOK)) return;
+  const m=memberOf(editTarget.member);
+  pic.key=m.key; pic.src=null; pic.box=null; pic.at=null;
+  picEl("picTitle").textContent=(m.key==="family"?"중보":m.name)+" 사진";
+  picEl("picWork").hidden=true; picSay(""); picPaintPick();
+  picEl("picWipe").hidden=!photoOf(m.key);
+  picEl("picSave").textContent="저장하기";
+  picEl("picBack").classList.add("on");
+}
+function closePic(){ picEl("picBack").classList.remove("on"); pic.key=null; pic.src=null; }
+// 글자 수가 PIC_MAX 안에 들 때까지 화질 → 크기 차례로 낮춘다(배경이 복잡한 사진)
+function picJpeg(){
+  let d="";
+  for(const [px,q] of [[PIC_PX,.82],[PIC_PX,.72],[PIC_PX,.6],[136,.6],[112,.55],[96,.5]]){
+    const c=document.createElement("canvas"); c.width=px; c.height=px;
+    d=picCut(c, pic.box).toDataURL("image/jpeg", q);
+    if(d.length<=PIC_MAX) break;
+  }
+  return d;
+}
+async function sendPhoto(key, d){
+  const payload={ photo:{ member:key, d, date:todayIso() } };
+  await postAction(payload);
+  if(shared()) applyLocal(payload);   // 로컬 모드는 postAction 이 이미 적용했다
+  render(); paintEditFace();
+}
+async function savePic(){
+  if(pic.busy) return;
+  if(!pic.src){ picSay("사진을 먼저 골라 주세요."); return; }
+  pic.busy=true; picEl("picSave").textContent="저장 중…";
+  try{ await sendPhoto(pic.key, picJpeg()); closePic(); }
+  catch(e){ picSay("저장하지 못했어요. 잠시 후 다시 해 주세요."); picEl("picSave").textContent="저장하기"; }
+  finally{ pic.busy=false; }
+}
+async function wipePic(){
+  if(pic.busy || !pic.key) return;
+  if(!confirm("사진을 지울까요? 지운 사진은 되살릴 수 없어요.")) return;
+  pic.busy=true;
+  try{ await sendPhoto(pic.key, ""); closePic(); }
+  catch(e){ picSay("지우지 못했어요. 잠시 후 다시 해 주세요."); }
+  finally{ pic.busy=false; }
+}
+picEl("ePicBtn").addEventListener("click", openPic);
+picEl("picCancel").addEventListener("click", closePic);
+picEl("picSave").addEventListener("click", savePic);
+picEl("picWipe").addEventListener("click", wipePic);
+picEl("picBack").addEventListener("click", e=>{ if(e.target.id==="picBack") closePic(); });
+picEl("picFile").addEventListener("change", e=>{
+  const f=e.target.files[0]; e.target.value=""; if(!f) return;
+  const u=URL.createObjectURL(f), im=new Image();
+  im.onload=()=>{ picUse(im); URL.revokeObjectURL(u); };
+  im.onerror=()=>{ URL.revokeObjectURL(u); picSay("이 파일은 사진으로 열 수 없어요. JPG 나 PNG 사진을 골라 주세요."); };
+  im.src=u;
+});
+picEl("picZoom").addEventListener("input", e=>{
+  if(!pic.src) return;
+  const b=pic.box, c=[b.x+b.s/2, b.y+b.s/2];
+  b.s=picShort()*(1-e.target.value/100*.8); b.x=c[0]-b.s/2; b.y=c[1]-b.s/2; picDraw();
+});
+const stage=picEl("picStage");
+stage.addEventListener("pointerdown", e=>{ if(!pic.src) return; pic.at=[e.clientX,e.clientY]; try{ stage.setPointerCapture(e.pointerId); }catch(x){} });
+stage.addEventListener("pointermove", e=>{
+  if(!pic.at) return;
+  const k=pic.box.s/PIC_STAGE;
+  pic.box.x-=(e.clientX-pic.at[0])*k; pic.box.y-=(e.clientY-pic.at[1])*k; pic.at=[e.clientX,e.clientY]; picDraw();
+});
+["pointerup","pointercancel"].forEach(t=>stage.addEventListener(t, ()=>{ pic.at=null; }));
 
 
 // 위임: 카드/셀/삭제/보관함
